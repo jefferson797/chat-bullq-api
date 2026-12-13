@@ -140,6 +140,9 @@ export class HistoryImportService {
         metadata: {
           imported: true,
           rawPayload: m.rawPayload ? JSON.parse(JSON.stringify(m.rawPayload)) : null,
+          // A UI acha a citada pelo ID externo (quando está carregada) e
+          // desenha a caixinha "respondeu a esta mensagem".
+          replyTo: m.replyToExternalId ? { externalMessageId: m.replyToExternalId } : null,
         },
       })),
       skipDuplicates: true,

@@ -49,10 +49,15 @@ export class ZappfyMessageMapper {
       rawPayload: event,
     };
 
-    if (typeof msg.content === 'object' && msg.content?.contextInfo?.stanzaId) {
-      result.replyTo = {
-        externalMessageId: msg.content.contextInfo.stanzaId,
-      };
+    // Resposta a uma mensagem específica (cliente segura a msg → Responder).
+    // A Uazapi/Zappfy manda o ID da citada em `message.quoted` (top-level);
+    // `content.contextInfo.stanzaId` fica como fallback pro formato baileys.
+    const quotedId =
+      (typeof msg.quoted === 'string' && msg.quoted.trim()) ||
+      (typeof msg.content === 'object' && msg.content?.contextInfo?.stanzaId) ||
+      '';
+    if (quotedId) {
+      result.replyTo = { externalMessageId: quotedId };
     }
 
     return result;

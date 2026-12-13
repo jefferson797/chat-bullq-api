@@ -19,6 +19,7 @@ import { SendMessageDto } from './dto/send-message.dto';
 import { MediaResolverService } from './media-resolver.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { buildReplyPreviewText } from '../../../common/utils/reply-preview.util';
 import {
   ChannelAccess,
   ChannelAccessService,
@@ -87,6 +88,7 @@ export class MessagesService {
           senderName?: string;
           /** Internal id, not sent to provider — só pra metadata. */
           messageId?: string;
+          type?: string;
         }
       | undefined;
     if (dto.replyToMessageId) {
@@ -113,11 +115,7 @@ export class MessagesService {
           'Mensagem citada ainda não foi sincronizada com o provider — tente novamente em alguns segundos.',
         );
       }
-      const c = (original.content ?? {}) as Record<string, any>;
-      const previewText: string | undefined =
-        (typeof c.text === 'string' && c.text) ||
-        (typeof c.caption === 'string' && c.caption) ||
-        `[${original.type.toLowerCase()}]`;
+      const previewText = buildReplyPreviewText(original.type, original.content);
       replyTo = {
         externalMessageId: original.externalId,
         previewText,
@@ -126,6 +124,7 @@ export class MessagesService {
             ? (original.senderName ?? conversation.contact.name ?? undefined)
             : (original.sender?.name ?? original.senderName ?? undefined),
         messageId: original.id,
+        type: original.type,
       };
     } else if (dto.replyTo?.externalMessageId) {
       replyTo = { externalMessageId: dto.replyTo.externalMessageId };
@@ -148,6 +147,7 @@ export class MessagesService {
               externalMessageId: replyTo.externalMessageId,
               previewText: replyTo.previewText,
               senderName: replyTo.senderName,
+              type: replyTo.type,
             },
           }
         : undefined,

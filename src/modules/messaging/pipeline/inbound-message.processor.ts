@@ -18,6 +18,7 @@ import { WatchdogService } from '../../routing/watchdog/watchdog.service';
 import { SlaService } from '../../routing/sla/sla.service';
 import { AutoRepliesService } from '../../auto-replies/auto-replies.service';
 import { AutoAssignService } from './auto-assign.service';
+import { buildReplyPreviewText } from '../../../common/utils/reply-preview.util';
 import {
   AutomationTrigger,
   ChannelType,
@@ -459,6 +460,60 @@ export class InboundMessageProcessor extends WorkerHost {
    * vendedor (NÃO seta setor — triagem de setor é manual).
    */
   /**
+   * Quando a mensagem responde outra (cliente segura uma foto no WhatsApp e
+   * toca "Responder"), o provider só manda o ID externo da citada. A UI
+   * precisa de preview/autor/ID interno pra desenhar a caixinha de citação,
+   * então buscamos a original no histórico da conversa. Se não acharmos
+   * (msg antiga, fora do histórico), marcamos `missing` pra UI mostrar
+   * "respondeu a uma mensagem anterior" em vez de esconder a citação.
+   */
+  private async resolveReplyContext(
+    tx: Prisma.TransactionClient,
+    conversationId: string,
+    message: NormalizedInboundMessage,
+  ): Promise<any> {
+    const rt = message.replyTo;
+    if (!rt) return null;
+    const base = safeJson(rt) ?? {};
+    if (!rt.externalMessageId) return base;
+    try {
+      const original = await tx.message.findUnique({
+        where: {
+          uq_msg_conv_external: {
+            conversationId,
+            externalId: rt.externalMessageId,
+          },
+        },
+        select: {
+          id: true,
+          type: true,
+          content: true,
+          direction: true,
+          senderName: true,
+          sender: { select: { name: true } },
+          conversation: { select: { contact: { select: { name: true } } } },
+        },
+      });
+      if (!original) return { ...base, missing: true };
+      return {
+        ...base,
+        messageId: original.id,
+        type: original.type,
+        previewText: buildReplyPreviewText(original.type, original.content),
+        senderName:
+          original.direction === 'INBOUND'
+            ? (original.senderName ?? original.conversation?.contact?.name ?? 'Cliente')
+            : (original.sender?.name ?? original.senderName ?? 'Você'),
+      };
+    } catch (err: any) {
+      this.logger.warn(
+        `replyTo lookup failed conv=${conversationId} ext=${rt.externalMessageId}: ${err?.message ?? err}`,
+      );
+      return base;
+    }
+  }
+
+  /**
    * Persists an inbound message OR merges into an existing row created by the
    * outbound path (which wrote the row with externalId BEFORE we saw the echo).
    *
@@ -504,6 +559,8 @@ export class InboundMessageProcessor extends WorkerHost {
       return { message: updated, isNew: false };
     }
 
+    const replyTo = await this.resolveReplyContext(tx, conversationId, message);
+
     try {
       const created = await tx.message.create({
         data: {
@@ -519,7 +576,7 @@ export class InboundMessageProcessor extends WorkerHost {
           metadata: {
             rawPayload: safeJson(message.rawPayload),
             isEcho,
-            replyTo: message.replyTo ? safeJson(message.replyTo) : null,
+            replyTo,
           },
         },
       });

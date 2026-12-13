@@ -187,6 +187,7 @@ model Organization {
   departments   Department[]
   chatbotFlows  ChatbotFlow[]
   quickReplies  QuickReply[]
+  statusPosts   StatusPost[]
   tags          Tag[]
   notifications Notification[]
   invitations   Invitation[]
@@ -277,6 +278,7 @@ model Channel {
   syncJobs        ChannelSyncJob[]
   channelAgents   ChannelAgent[]
   aiAgentChannels AiAgentChannel[]
+  statusPosts     StatusPost[]
 
   @@index([organizationId, type], name: "idx_channel_org_type")
   @@map("channels")
@@ -1563,4 +1565,29 @@ model AutomationRun {
   @@index([traceId], name: "idx_run_trace")
   @@index([status, startedAt(sort: Desc)], name: "idx_run_status_time")
   @@map("automation_runs")
+}
+
+/// Stories (status do WhatsApp) publicados pelo Conversas num canal Zappfy.
+model StatusPost {
+  id              String    @id @default(cuid())
+  organizationId  String    @map("organization_id")
+  channelId       String    @map("channel_id")
+  createdByUserId String?   @map("created_by_user_id")
+  createdByName   String?   @map("created_by_name")
+  type            String // TEXT | IMAGE | VIDEO
+  text            String?
+  mediaUrl        String?   @map("media_url")
+  backgroundColor Int?      @map("background_color")
+  font            Int?
+  maxRecipients   Int?      @map("max_recipients")
+  status          String    @default("SENT") // SENT | FAILED
+  externalId      String?   @map("external_id")
+  error           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  channel      Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@map("status_posts")
 }
