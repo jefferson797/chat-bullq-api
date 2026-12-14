@@ -137,7 +137,21 @@ export class InboundMessageProcessor extends WorkerHost {
         message.undecryptable && message.externalMessageId
           ? `${message.externalMessageId}:undecryptable`
           : message.externalMessageId;
-      const claimed = await this.idempotency.claimProcessing(claimKey, channelId);
+      let claimed = await this.idempotency.claimProcessing(claimKey, channelId);
+      // Cópia recuperada de mensagem que entrou antes desta lógica existir
+      // (claim gravado com a chave normal): deixa passar se a linha salva
+      // ainda for a versão "sem abrir".
+      if (!claimed && !message.undecryptable && message.externalMessageId) {
+        const pending = await this.prisma.message.findFirst({
+          where: {
+            externalId: message.externalMessageId,
+            conversation: { channelId },
+            metadata: { path: ['undecryptable'], equals: true },
+          },
+          select: { id: true },
+        });
+        claimed = !!pending;
+      }
       if (!claimed) {
         this.logger.debug(
           `Duplicate message skipped (claim): ${message.externalMessageId}`,
