@@ -13,6 +13,11 @@ export class ZappfyMessageMapper {
     const msg = event?.message;
     if (!msg) return null;
 
+    // Várias fotos de uma vez: o WhatsApp manda um "AlbumMessage" vazio
+    // (só o aviso "Album") e depois cada foto/vídeo como mensagem normal.
+    // O aviso não tem conteúdo — ignorar evita a bolha "[Unsupported]".
+    if (String(msg.messageType || '').toLowerCase() === 'albummessage') return null;
+
     const chatid = msg.chatid || '';
     const isGroup = chatid.endsWith('@g.us');
     const phone = chatid.replace(/@s\.whatsapp\.net|@g\.us/g, '');
@@ -341,6 +346,23 @@ export class ZappfyMessageMapper {
         },
       };
     }
-    return { text: content.text || '[Unsupported message type]' };
+    // Produto do catálogo do WhatsApp Business: mostra nome + descrição.
+    if (type.includes('product') && content.product) {
+      const p = content.product;
+      const lines = [`🛍️ Produto: ${p.title || 'item do catálogo'}`];
+      if (p.description) lines.push(String(p.description));
+      return { text: lines.join('\n') };
+    }
+    // Contato compartilhado (vCard), template (mensagens de empresas tipo
+    // Uber/banco) e demais: a Uazapi já entrega o texto legível em
+    // `message.text` — usar ele antes de cair no aviso genérico.
+    const readable =
+      (typeof content.text === 'string' && content.text) ||
+      (typeof msg.text === 'string' && msg.text.trim()) ||
+      '';
+    if (readable) {
+      return { text: type.includes('contact') ? `👤 Contato compartilhado\n${readable}` : readable };
+    }
+    return { text: '[Mensagem não suportada — abra no WhatsApp do celular]' };
   }
 }
