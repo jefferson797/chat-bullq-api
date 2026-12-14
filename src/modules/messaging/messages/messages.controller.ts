@@ -154,19 +154,24 @@ export class MessagesController {
   @ApiQuery({ name: 'conversationId', required: true })
   @ApiQuery({ name: 'page', required: false })
   @ApiQuery({ name: 'limit', required: false })
+  @ApiQuery({ name: 'types', required: false, description: 'Filtra por tipo, ex: IMAGE,VIDEO,DOCUMENT (aba Arquivos e mídias)' })
+  @ApiQuery({ name: 'q', required: false, description: 'Busca no texto/legenda/nome do arquivo (Buscar na conversa)' })
   findByConversation(
     @Query('conversationId') conversationId: string,
     @CurrentOrg('id') orgId: string,
     @CurrentChannelAccess() access: ChannelAccess,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('types') types?: string,
+    @Query('q') q?: string,
   ) {
     return this.service.findByConversation(
       conversationId,
       orgId,
-      parseInt(page || '1', 10),
-      parseInt(limit || '50', 10),
+      Math.max(parseInt(page || '1', 10) || 1, 1),
+      Math.min(Math.max(parseInt(limit || '50', 10) || 50, 1), 200),
       access,
+      { types: types?.split(',').map((t) => t.trim().toUpperCase()).filter(Boolean), q: q?.trim() || undefined },
     );
   }
 }

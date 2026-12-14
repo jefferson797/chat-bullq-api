@@ -622,6 +622,7 @@ export class MessagesService {
     page: number,
     limit: number,
     access: ChannelAccess = 'ALL',
+    filters: { types?: string[]; q?: string } = {},
   ) {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
@@ -637,6 +638,7 @@ export class MessagesService {
       conversationId,
       skip,
       limit,
+      filters,
     );
 
     return {
