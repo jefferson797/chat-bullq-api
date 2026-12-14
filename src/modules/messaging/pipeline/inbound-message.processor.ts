@@ -494,7 +494,30 @@ export class InboundMessageProcessor extends WorkerHost {
           conversation: { select: { contact: { select: { name: true } } } },
         },
       });
-      if (!original) return { ...base, missing: true };
+      if (!original) {
+        // Resposta a um story publicado pelo Conversas? O WhatsApp cita o ID
+        // do status (que não é mensagem de conversa) — liga ao StatusPost pra
+        // UI mostrar "Respondeu ao seu story" e contar respostas por story.
+        const story = await tx.statusPost.findFirst({
+          where: { externalId: rt.externalMessageId },
+          select: { id: true, type: true, text: true, mediaUrl: true, backgroundColor: true },
+        });
+        if (story) {
+          return {
+            ...base,
+            story: {
+              kind: 'reply',
+              source: 'whatsapp',
+              statusPostId: story.id,
+              type: story.type,
+              text: story.text,
+              url: story.type === 'IMAGE' ? story.mediaUrl : undefined,
+              backgroundColor: story.backgroundColor,
+            },
+          };
+        }
+        return { ...base, missing: true };
+      }
       return {
         ...base,
         messageId: original.id,

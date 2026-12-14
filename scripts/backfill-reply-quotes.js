@@ -17,7 +17,8 @@
 //   DATABASE_URL=postgresql://... node scripts/backfill-reply-quotes.js
 const { Client } = require('pg');
 
-const C = 'http://76.13.175.154:8000/api/v1';
+// Só https: o token não viaja sem cadeado (mesma regra do tuner-deploy).
+const C = (process.env.COOLIFY_URL || 'https://painel.tunergroup.com.br/api/v1').replace(/\/+$/, '');
 const DB = 'kka8xutfwwehe22em8cac1cf'; // chat-bullq-postgres no Coolify
 const TOKEN = process.env.COOLIFY_TOKEN;
 const LOCAL_URL = process.env.DATABASE_URL_LOCAL || (process.env.LOCAL === '1' ? process.env.DATABASE_URL : '');
@@ -37,6 +38,9 @@ const TYPE_LABELS = {
   CONTACT: '👤 Contato',
 };
 // Mesma regra de src/common/utils/reply-preview.util.ts
+// Corta por caractere inteiro: .slice() pode partir um emoji ao meio e o
+// Postgres recusa o JSON ("invalid input syntax for type json").
+const cut = (s, max = 160) => { const a = Array.from(s); return a.length > max ? a.slice(0, max).join('') : s; };
 function previewText(type, content) {
   const c = content || {};
   const text =
@@ -44,9 +48,9 @@ function previewText(type, content) {
     (typeof c.caption === 'string' && c.caption.trim()) ||
     '';
   const label = TYPE_LABELS[String(type).toUpperCase()];
-  if (label && text) return `${label} · ${text}`.slice(0, 160);
+  if (label && text) return cut(`${label} · ${text}`);
   if (label) return label;
-  if (text) return text.slice(0, 160);
+  if (text) return cut(text);
   if (typeof c.fileName === 'string' && c.fileName) return `📄 ${c.fileName}`;
   return `[${String(type).toLowerCase()}]`;
 }
@@ -94,6 +98,7 @@ async function run(client) {
   }
 
   let n = 0;
+  let falhas = 0;
   for (const r of rows) {
     const replyTo = r.o_id
       ? {
@@ -107,13 +112,18 @@ async function run(client) {
               : r.o_user_name || r.o_sender_name || 'Você',
         }
       : { externalMessageId: r.quoted, missing: true };
-    await client.query(
-      `UPDATE messages SET metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{replyTo}', $2::jsonb) WHERE id = $1`,
-      [r.id, JSON.stringify(replyTo)],
-    );
-    n++;
+    try {
+      await client.query(
+        `UPDATE messages SET metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{replyTo}', $2::jsonb) WHERE id = $1`,
+        [r.id, JSON.stringify(replyTo)],
+      );
+      n++;
+    } catch (e) {
+      falhas++;
+      console.warn(`  pulei ${r.id}: ${e.message}`);
+    }
   }
-  console.log(`atualizadas: ${n}`);
+  console.log(`atualizadas: ${n}${falhas ? ` | puladas: ${falhas}` : ''}`);
 }
 
 (async () => {

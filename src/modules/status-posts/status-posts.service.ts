@@ -50,13 +50,27 @@ export class StatusPostsService {
   }
 
   async list(orgId: string, access?: ChannelAccess, limit = 30) {
-    const posts = await this.prisma.statusPost.findMany({
-      where: { organizationId: orgId },
-      orderBy: { createdAt: 'desc' },
-      take: Math.min(Math.max(limit, 1), 100),
-      include: { channel: { select: { id: true, name: true } } },
-    });
-    return posts.filter((p) => !access || access === 'ALL' || access.has(p.channelId));
+    const posts = (
+      await this.prisma.statusPost.findMany({
+        where: { organizationId: orgId },
+        orderBy: { createdAt: 'desc' },
+        take: Math.min(Math.max(limit, 1), 100),
+        include: { channel: { select: { id: true, name: true } } },
+      })
+    ).filter((p) => !access || access === 'ALL' || access.has(p.channelId));
+
+    // Respostas ao story: mensagens cujo replyTo aponta pro post (ligadas no
+    // pipeline de entrada). Visualizações a Zappfy/Uazapi não repassa.
+    const ids = posts.map((p) => p.id);
+    const counts = ids.length
+      ? await this.prisma.$queryRaw<{ id: string; n: number }[]>`
+          SELECT metadata->'replyTo'->'story'->>'statusPostId' AS id, count(*)::int AS n
+          FROM messages
+          WHERE metadata->'replyTo'->'story'->>'statusPostId' = ANY(${ids})
+          GROUP BY 1`
+      : [];
+    const byId = new Map(counts.map((c) => [c.id, c.n]));
+    return posts.map((p) => ({ ...p, replyCount: byId.get(p.id) ?? 0 }));
   }
 
   async create(
@@ -112,10 +126,22 @@ export class StatusPostsService {
 
     try {
       const response = await this.zappfy.sendRequest(channel, '/send/status', payload);
-      const externalId =
+      const rawId =
         response?.messageid || response?.Id || response?.id || response?.key?.id || null;
+      // `Id` pode vir como `<owner>:<msgid>`; respostas ao story citam só o msgid.
+      const externalId = rawId ? String(rawId).split(':').pop()! : null;
+      const d = response?.debug ?? {};
+      const sendInfo = {
+        privacyType: d.status_privacy_type ?? null,
+        audienceCount: d.audience_recipient_count ?? null,
+        selectedCount: d.selected_recipient_count ?? null,
+        contactsInStore: d.total_contacts_in_store ?? null,
+        partialSend: d.partial_send ?? null,
+        privacyFallback: d.used_default_privacy_fallback ?? null,
+        privacyError: d.privacy_lookup_error ?? null,
+      };
       const post = await this.prisma.statusPost.create({
-        data: { ...base, status: 'SENT', externalId: externalId ? String(externalId) : null },
+        data: { ...base, status: 'SENT', externalId, sendInfo },
         include: { channel: { select: { id: true, name: true } } },
       });
       this.logger.log(`Status publicado org=${orgId} channel=${channel.id} post=${post.id}`);

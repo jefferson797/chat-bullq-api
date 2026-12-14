@@ -14,6 +14,13 @@ const TYPE_LABELS: Record<string, string> = {
   CONTACT: '👤 Contato',
 };
 
+/** Corta por caractere inteiro (não parte emoji ao meio — o Postgres recusa
+ *  JSON com metade de um emoji, "invalid input syntax for type json"). */
+function cut(s: string, max = 160): string {
+  const chars = Array.from(s);
+  return chars.length > max ? chars.slice(0, max).join('') : s;
+}
+
 export function buildReplyPreviewText(type: string, content: unknown): string {
   const c = (content ?? {}) as Record<string, any>;
   const text =
@@ -21,9 +28,9 @@ export function buildReplyPreviewText(type: string, content: unknown): string {
     (typeof c.caption === 'string' && c.caption.trim()) ||
     '';
   const label = TYPE_LABELS[String(type).toUpperCase()];
-  if (label && text) return `${label} · ${text}`.slice(0, 160);
+  if (label && text) return cut(`${label} · ${text}`);
   if (label) return label;
-  if (text) return text.slice(0, 160);
+  if (text) return cut(text);
   if (typeof c.fileName === 'string' && c.fileName) return `📄 ${c.fileName}`;
   return `[${String(type).toLowerCase()}]`;
 }

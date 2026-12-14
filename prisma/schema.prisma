@@ -1583,10 +1583,15 @@ model StatusPost {
   status          String    @default("SENT") // SENT | FAILED
   externalId      String?   @map("external_id")
   error           String?
+  /// Retorno do /send/status (debug da Uazapi): público permitido pela
+  /// privacidade, quantos contatos foram selecionados, tipo de privacidade.
+  sendInfo        Json?     @map("send_info")
   createdAt       DateTime  @default(now()) @map("created_at")
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   channel      Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([externalId])
 
   @@index([organizationId, createdAt])
   @@map("status_posts")
