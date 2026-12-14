@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ChannelType } from '@prisma/client';
+import { UNDECRYPTABLE_TEXT } from '../../../../common/utils/undecryptable.util';
 import {
   NormalizedInboundMessage,
   NormalizedOutboundMessage,
@@ -36,6 +37,14 @@ export class ZappfyMessageMapper {
         ? event?.chat?.name
         : msg.senderName || event?.chat?.name;
 
+    // Mensagem que o WhatsApp Web não conseguiu abrir (comum na 1ª mensagem
+    // de contato novo). A Uazapi manda `messageType: "error"` com o texto
+    // "[Undecryptable] ... Abra o WhatsApp no seu celular". Guardamos um aviso
+    // e pedimos a cópia de novo ao celular; quando ela chega, substitui.
+    const undecryptable =
+      String(msg.messageType || '').toLowerCase() === 'error' ||
+      (typeof msg.text === 'string' && msg.text.startsWith('[Undecryptable]'));
+
     const result: NormalizedInboundMessage = {
       externalMessageId: msg.messageid || msg.id || '',
       externalContactId: chatid,
@@ -43,8 +52,9 @@ export class ZappfyMessageMapper {
       contactPhone: isGroup ? undefined : phone,
       channelType: ChannelType.WHATSAPP_ZAPPFY,
       timestamp: new Date(msg.messageTimestamp || Date.now()),
-      type: this.resolveContentType(msg),
-      content: this.extractContent(msg),
+      type: undecryptable ? MessageContentType.TEXT : this.resolveContentType(msg),
+      content: undecryptable ? { text: UNDECRYPTABLE_TEXT } : this.extractContent(msg),
+      undecryptable: undecryptable || undefined,
       isForwarded: typeof msg.content === 'object' && !!msg.content?.contextInfo?.isForwarded,
       isGroup,
       isEcho,

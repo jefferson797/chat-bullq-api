@@ -77,6 +77,10 @@ export interface NormalizedInboundMessage {
   isGroup?: boolean;
   isEcho?: boolean;
   senderName?: string;
+  /** O WhatsApp entregou a mensagem sem conseguir abrir (Uazapi
+   *  `messageType: "error"`). O conteúdo real é pedido de novo ao celular
+   *  (`/message/reload`) e, quando chega, substitui esta linha. */
+  undecryptable?: boolean;
   rawPayload: unknown;
 }
 

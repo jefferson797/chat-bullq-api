@@ -28,6 +28,7 @@ import {
 } from '../../../common/decorators';
 import type { ChannelAccess } from '../../iam/channel-access/channel-access.service';
 
+import { UndecryptableRecoveryService } from '../pipeline/undecryptable-recovery.service';
 @ApiTags('Messages')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, OrgGuard, RolesGuard)
@@ -38,6 +39,7 @@ export class MessagesController {
     private readonly transcription: TranscriptionService,
     private readonly uploads: UploadsService,
     private readonly mediaResolver: MediaResolverService,
+    private readonly undecryptable: UndecryptableRecoveryService,
   ) {}
 
   @Post()
@@ -128,6 +130,19 @@ export class MessagesController {
     @CurrentChannelAccess() access: ChannelAccess,
   ) {
     return this.mediaResolver.resolve(id, orgId, access);
+  }
+
+  @Post(':id/reload')
+  @ApiOperation({
+    summary:
+      'Pede ao celular uma nova cópia de uma mensagem que chegou sem abrir (Zappfy).',
+  })
+  reload(
+    @Param('id') id: string,
+    @CurrentOrg('id') orgId: string,
+    @CurrentChannelAccess() access: ChannelAccess,
+  ) {
+    return this.undecryptable.reloadForUser(id, orgId, access);
   }
 
   @Post(':id/transcribe')

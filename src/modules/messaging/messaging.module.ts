@@ -27,6 +27,7 @@ import { MediaResolverService } from './messages/media-resolver.service';
 import { ContactsController } from './contacts/contacts.controller';
 import { ContactsService } from './contacts/contacts.service';
 import { ContactsRepository } from './contacts/contacts.repository';
+import { UndecryptableRecoveryService } from './pipeline/undecryptable-recovery.service';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { ContactsRepository } from './contacts/contacts.repository';
     ConversationResolverService,
     HistoryImportService,
     InboundMessageProcessor,
+    UndecryptableRecoveryService,
     OutboundMessageProcessor,
     ConversationFsmService,
     ConversationsService,

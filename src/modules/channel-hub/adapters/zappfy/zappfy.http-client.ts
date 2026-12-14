@@ -4,7 +4,8 @@ import axios, { AxiosInstance } from 'axios';
 
 @Injectable()
 export class ZappfyHttpClient {
-  private static readonly BASE_URL = 'https://api.zappfy.io';
+  // Sobrescrevível só pra teste local com servidor falso (nunca setar em prod).
+  private static readonly BASE_URL = process.env.ZAPPFY_BASE_URL || 'https://api.zappfy.io';
   private readonly logger = new Logger(ZappfyHttpClient.name);
 
   private createClient(channel: Channel): AxiosInstance {

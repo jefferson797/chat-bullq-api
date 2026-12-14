@@ -19,6 +19,12 @@ import { SlaService } from '../../routing/sla/sla.service';
 import { AutoRepliesService } from '../../auto-replies/auto-replies.service';
 import { AutoAssignService } from './auto-assign.service';
 import { buildReplyPreviewText } from '../../../common/utils/reply-preview.util';
+import { isUndecryptableMeta } from '../../../common/utils/undecryptable.util';
+import {
+  RELOAD_UNDECRYPTABLE_JOB,
+  ReloadUndecryptableJob,
+  UndecryptableRecoveryService,
+} from './undecryptable-recovery.service';
 import {
   AutomationTrigger,
   ChannelType,
@@ -106,6 +112,7 @@ export class InboundMessageProcessor extends WorkerHost {
     private readonly autoReplies: AutoRepliesService,
     private readonly autoAssign: AutoAssignService,
     @InjectQueue('chatbot-processor') private readonly chatbotQueue: Queue,
+    private readonly undecryptable: UndecryptableRecoveryService,
   ) {
     super();
   }
@@ -114,16 +121,23 @@ export class InboundMessageProcessor extends WorkerHost {
     if (job.name === 'process-status') {
       return this.processStatus(job.data as StatusJobData);
     }
+    if (job.name === RELOAD_UNDECRYPTABLE_JOB) {
+      return this.undecryptable.handleJob(job.data as unknown as ReloadUndecryptableJob);
+    }
 
     const { channelId, organizationId, message, webhookEventId } =
       job.data as InboundJobData;
 
     try {
       // Atomic duplicate check: only the first worker proceeds.
-      const claimed = await this.idempotency.claimProcessing(
-        message.externalMessageId,
-        channelId,
-      );
+      // A cópia recuperada de uma mensagem que não abriu chega com o MESMO
+      // messageid — a versão "sem abrir" usa outra chave de claim pra não
+      // bloquear a recuperação.
+      const claimKey =
+        message.undecryptable && message.externalMessageId
+          ? `${message.externalMessageId}:undecryptable`
+          : message.externalMessageId;
+      const claimed = await this.idempotency.claimProcessing(claimKey, channelId);
       if (!claimed) {
         this.logger.debug(
           `Duplicate message skipped (claim): ${message.externalMessageId}`,
@@ -195,7 +209,7 @@ export class InboundMessageProcessor extends WorkerHost {
       // doesn't exist in the DB. `isNew` lets us emit only on the FIRST
       // creation — webhook re-deliveries that hit the (conv,external)
       // unique find existing rows and skip the emit.
-      const { message: savedMessage, isNew } = await this.prisma.$transaction(
+      const { message: savedMessage, isNew, recovered } = await this.prisma.$transaction(
         async (tx) => {
           const result = await this.upsertMessage(
             tx,
@@ -258,10 +272,26 @@ export class InboundMessageProcessor extends WorkerHost {
       // mensagem pré-preenchida do WhatsApp. Captura da 1ª inbound e guarda no
       // contato — o ERP casa com a venda e sobe a conversão real no Google.
       // Fire-and-forget: nunca pode derrubar o pipeline.
-      if (isNew && !isEcho && direction === MessageDirection.INBOUND) {
+      if ((isNew || recovered) && !isEcho && direction === MessageDirection.INBOUND) {
         this.maybeCaptureAdsRef(contactId, message).catch((err) =>
           this.logger.warn(`Ads ref capture failed contact=${contactId}: ${err?.message ?? err}`),
         );
+      }
+
+      // Mensagem que não abriu: agenda os pedidos de cópia ao celular.
+      if (isNew && message.undecryptable) {
+        this.undecryptable.schedule(savedMessage.id).catch((err) =>
+          this.logger.warn(`reload schedule falhou msg=${savedMessage.id}: ${err?.message ?? err}`),
+        );
+      }
+
+      // Cópia recuperada: só troca o conteúdo da bolha (o emit acima já
+      // atualizou a tela). Robô, IA, timers e rodízio já rodaram quando a
+      // mensagem chegou — rodar de novo duplicaria resposta pro cliente.
+      if (recovered) {
+        this.logger.log(`Mensagem recuperada msg=${savedMessage.id} conv=${conversationId}`);
+        if (webhookEventId) await this.webhookEvents.markProcessed(webhookEventId);
+        return { messageId: savedMessage.id, conversationId, contactId, recovered: true };
       }
 
       // Cliente voltou a escrever numa conversa arquivada: desarquiva. Arquivar
@@ -548,7 +578,7 @@ export class InboundMessageProcessor extends WorkerHost {
     message: NormalizedInboundMessage,
     direction: MessageDirection,
     isEcho: boolean,
-  ): Promise<{ message: import('@prisma/client').Message; isNew: boolean }> {
+  ): Promise<{ message: import('@prisma/client').Message; isNew: boolean; recovered?: boolean }> {
     const existing = message.externalMessageId
       ? await tx.message.findUnique({
           where: {
@@ -559,6 +589,28 @@ export class InboundMessageProcessor extends WorkerHost {
           },
         })
       : null;
+
+    if (existing && isUndecryptableMeta(existing.metadata) && !message.undecryptable) {
+      // Chegou a cópia legível de uma mensagem que não tinha aberto:
+      // substitui tipo/conteúdo mantendo id, horário e posição na conversa.
+      const oldMeta = (existing.metadata ?? {}) as Record<string, any>;
+      const replyTo = await this.resolveReplyContext(tx, conversationId, message);
+      const updated = await tx.message.update({
+        where: { id: existing.id },
+        data: {
+          type: message.type as unknown as PrismaContentType,
+          content: message.content as any,
+          metadata: {
+            ...oldMeta,
+            undecryptable: false,
+            recoveredAt: new Date().toISOString(),
+            rawPayload: safeJson(message.rawPayload),
+            replyTo,
+          },
+        },
+      });
+      return { message: updated, isNew: false, recovered: true };
+    }
 
     if (existing) {
       // Already persisted (either by outbound processor or a previous webhook).
@@ -600,6 +652,7 @@ export class InboundMessageProcessor extends WorkerHost {
             rawPayload: safeJson(message.rawPayload),
             isEcho,
             replyTo,
+            ...(message.undecryptable ? { undecryptable: true } : {}),
           },
         },
       });
