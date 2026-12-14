@@ -42,7 +42,8 @@ export class MemoryExtractorProcessor extends WorkerHost {
     // Pull the last 20 messages (most-recent first), then reverse to get
     // chronological order for the extractor prompt.
     const messages = await this.prisma.message.findMany({
-      where: { conversationId },
+      // SYSTEM = notas internas/avisos: nunca viram memória do cliente.
+      where: { conversationId, type: { not: 'SYSTEM' } },
       orderBy: { createdAt: 'desc' },
       take: 20,
     });

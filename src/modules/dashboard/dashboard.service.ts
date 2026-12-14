@@ -501,6 +501,7 @@ export class DashboardService {
       where: {
         conversation: { organizationId },
         createdAt: { gte: range.from, lte: range.to },
+        type: { not: 'SYSTEM' }, // notas internas não contam como mensagem
       },
       select: { createdAt: true, direction: true },
     });

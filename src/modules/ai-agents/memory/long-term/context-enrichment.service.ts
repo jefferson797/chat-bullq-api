@@ -42,7 +42,8 @@ export class ContextEnrichmentService {
         include: { channel: true },
       }),
       this.prisma.message.findMany({
-        where: { conversationId: input.conversationId },
+        // SYSTEM = notas internas/avisos: nunca entram no contexto da IA.
+        where: { conversationId: input.conversationId, type: { not: 'SYSTEM' } },
         orderBy: { createdAt: 'desc' },
         take: limit,
       }),

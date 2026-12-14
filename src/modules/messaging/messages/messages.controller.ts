@@ -18,6 +18,7 @@ import { TranscriptionService } from './transcription.service';
 import { UploadsService } from './uploads.service';
 import { MediaResolverService } from './media-resolver.service';
 import { SendMessageDto } from './dto/send-message.dto';
+import { CreateNoteDto } from './dto/create-note.dto';
 import { ForwardMessageDto } from './dto/forward-message.dto';
 import { JwtAuthGuard, OrgGuard, RolesGuard } from '../../../common/guards';
 import {
@@ -48,6 +49,17 @@ export class MessagesController {
     @CurrentChannelAccess() access: ChannelAccess,
   ) {
     return this.service.send(dto, userId, orgId, access);
+  }
+
+  @Post('notes')
+  @ApiOperation({ summary: 'Nota interna na conversa (o cliente não recebe)' })
+  createNote(
+    @Body() dto: CreateNoteDto,
+    @CurrentUser('id') userId: string,
+    @CurrentOrg('id') orgId: string,
+    @CurrentChannelAccess() access: ChannelAccess,
+  ) {
+    return this.service.createNote(dto.conversationId, dto.text, userId, orgId, access);
   }
 
   @Post(':id/forward')

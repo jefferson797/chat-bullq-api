@@ -125,7 +125,8 @@ export class AiAgentRunnerService {
           where: { id: conversation.contactId },
         }),
         this.prisma.message.findMany({
-          where: { conversationId: conversation.id },
+          // SYSTEM = notas internas/avisos: a IA nunca lê (nem repete pro cliente).
+          where: { conversationId: conversation.id, type: { not: 'SYSTEM' } },
           orderBy: { createdAt: 'desc' },
           take: MAX_RECENT_MESSAGES,
         }),

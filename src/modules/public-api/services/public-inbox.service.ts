@@ -51,6 +51,7 @@ export class PublicInboxService {
         // Só a última mensagem: é o que diz de quem é a bola. Puxar o histórico
         // inteiro aqui transformaria uma consulta barata numa cara.
         messages: {
+          where: { type: { not: 'SYSTEM' } }, // nota interna não é "resposta"
           orderBy: { createdAt: 'desc' },
           take: 1,
           select: { direction: true, createdAt: true },

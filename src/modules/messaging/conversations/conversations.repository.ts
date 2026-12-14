@@ -229,6 +229,9 @@ export class ConversationsRepository {
             select: { id: true, name: true, avatarUrl: true },
           },
           messages: {
+            // Prévia da lista = última msg da conversa com o cliente; nota
+            // interna (SYSTEM) não conta como "respondido".
+            where: { type: { not: 'SYSTEM' } },
             orderBy: { createdAt: 'desc' },
             take: 1,
             select: {

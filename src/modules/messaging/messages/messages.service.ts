@@ -616,6 +616,50 @@ export class MessagesService {
     };
   }
 
+  /**
+   * Nota interna: recado entre operadores dentro da conversa. NUNCA vai pro
+   * cliente — não passa pela fila de envio (outbound), não muda status,
+   * dono, primeira resposta nem SLA. Fica como type SYSTEM +
+   * metadata.internalNote, e as leituras de histórico da IA ignoram SYSTEM.
+   */
+  async createNote(
+    conversationId: string,
+    text: string,
+    userId: string,
+    organizationId: string,
+    access: ChannelAccess = 'ALL',
+  ) {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { id: true, organizationId: true, channelId: true, contactId: true },
+    });
+    if (!conversation) throw new NotFoundException('Conversation not found');
+    if (conversation.organizationId !== organizationId) throw new ForbiddenException();
+    this.channelAccess.assertChannelAccess(access, conversation.channelId);
+
+    const message = await this.prisma.message.create({
+      data: {
+        conversationId: conversation.id,
+        direction: MessageDirection.OUTBOUND,
+        type: MessageContentType.SYSTEM,
+        content: { text: text.trim() },
+        status: MessageStatus.SENT,
+        senderId: userId,
+        sentAt: new Date(),
+        metadata: { internalNote: true },
+      },
+      include: { sender: { select: { id: true, name: true, avatarUrl: true } } },
+    });
+
+    this.realtimeGateway.emitToChannel(conversation.channelId, 'message:new', {
+      message,
+      conversationId: conversation.id,
+      contactId: conversation.contactId,
+    });
+    this.realtimeGateway.emitToConversation(conversation.id, 'message:new', { message });
+    return message;
+  }
+
   async findByConversation(
     conversationId: string,
     organizationId: string,
