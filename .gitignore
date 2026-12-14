@@ -39,3 +39,4 @@ temp/
 
 # Local file storage
 uploads/
+.gstack/
