@@ -1,5 +1,7 @@
-import { IsString } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { ArrayMaxSize, IsArray, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+import { QuickReplyAttachmentDto } from './quick-reply-attachment.dto';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateQuickReplyDto {
   @ApiProperty()
@@ -13,4 +15,12 @@ export class CreateQuickReplyDto {
   @ApiProperty()
   @IsString()
   content: string;
+
+  @ApiPropertyOptional({ type: [QuickReplyAttachmentDto], description: 'Fotos/arquivos enviados junto (até 5)' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @ValidateNested({ each: true })
+  @Type(() => QuickReplyAttachmentDto)
+  attachments?: QuickReplyAttachmentDto[];
 }

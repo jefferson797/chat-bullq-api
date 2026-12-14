@@ -20,6 +20,7 @@ export class QuickRepliesService {
       shortcut: dto.shortcut,
       title: dto.title,
       content: dto.content,
+      attachments: (dto.attachments ?? []) as any,
       organization: { connect: { id: orgId } },
     });
   }
@@ -48,6 +49,7 @@ export class QuickRepliesService {
       ...(dto.shortcut !== undefined && { shortcut: dto.shortcut }),
       ...(dto.title !== undefined && { title: dto.title }),
       ...(dto.content !== undefined && { content: dto.content }),
+      ...(dto.attachments !== undefined && { attachments: dto.attachments as any }),
     });
   }
 
