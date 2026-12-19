@@ -1,15 +1,20 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { OrgRole } from '@prisma/client';
 import { DashboardService } from './dashboard.service';
+import { RadarAtendimentoService } from './radar-atendimento.service';
 import { JwtAuthGuard, OrgGuard, RolesGuard } from '../../common/guards';
-import { CurrentOrg } from '../../common/decorators';
+import { CurrentOrg, Roles } from '../../common/decorators';
 
 @ApiTags('Dashboard')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, OrgGuard, RolesGuard)
 @Controller('dashboard')
 export class DashboardController {
-  constructor(private readonly service: DashboardService) {}
+  constructor(
+    private readonly service: DashboardService,
+    private readonly radarAtendimento: RadarAtendimentoService,
+  ) {}
 
   private parseRange(from?: string, to?: string) {
     const now = new Date();
@@ -17,6 +22,18 @@ export class DashboardController {
       from: from ? new Date(from) : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000),
       to: to ? new Date(to) : now,
     };
+  }
+
+  /**
+   * Radar do atendimento (dono/admin): quem está esperando resposta agora, lead
+   * novo sem resposta, conversa sem dono e cliente que esfriou — por vendedor,
+   * com o recado pronto para mandar.
+   */
+  @Get('radar-atendimento')
+  @Roles(OrgRole.OWNER, OrgRole.ADMIN)
+  @ApiOperation({ summary: 'Radar do atendimento: conversas que pedem um toque no vendedor' })
+  getRadarAtendimento(@CurrentOrg('id') orgId: string) {
+    return this.radarAtendimento.radar(orgId);
   }
 
   @Get('overview')
