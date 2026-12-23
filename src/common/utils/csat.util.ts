@@ -28,6 +28,11 @@ export interface CsatConfig {
   /** Dias mínimos entre duas pesquisas para o MESMO cliente. */
   cooldownDays: number;
   questions: CsatQuestion[];
+  /**
+   * Página própria da empresa para a pesquisa (ex.: "https://exatek.com.br/pesquisa/{token}").
+   * Sem ela, o convite aponta para a página padrão do Conversas (/avaliar/:token).
+   */
+  pageUrl: string | null;
 }
 
 export const CSAT_DEFAULT_COOLDOWN_DAYS = 60;
@@ -51,9 +56,11 @@ export function readCsatConfig(settings: unknown): CsatConfig {
     ids.add(id);
     questions.push({ id, label: q.label.trim(), type, ...(type !== 'text' ? { options } : {}), required: q.required === true });
   }
+  const page = typeof raw.pageUrl === 'string' ? raw.pageUrl.trim() : '';
   return {
     cooldownDays: Number.isFinite(cooldown) && cooldown >= 0 ? cooldown : CSAT_DEFAULT_COOLDOWN_DAYS,
     questions,
+    pageUrl: /^https:\/\/[^\s]+$/.test(page) && page.includes('{token}') ? page : null,
   };
 }
 

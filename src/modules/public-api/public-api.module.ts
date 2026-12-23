@@ -8,6 +8,7 @@ import { PublicMessagesService } from './services/public-messages.service';
 import { PublicInboxController } from './controllers/public-inbox.controller';
 import { PublicInboxService } from './services/public-inbox.service';
 import { PublicConversationsController } from './controllers/public-conversations.controller';
+import { PublicRatingsController } from './controllers/public-ratings.controller';
 import { MessagingModule } from '../messaging/messaging.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { AuthModule } from '../auth/auth.module';
@@ -26,6 +27,7 @@ import { AuthModule } from '../auth/auth.module';
     PublicMessagesController,
     PublicInboxController,
     PublicConversationsController,
+    PublicRatingsController,
   ],
   providers: [PublicMessagesService, PublicInboxService],
 })

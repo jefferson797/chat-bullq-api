@@ -82,6 +82,53 @@ export class PublicContactsController {
   }
 
   /**
+   * Código de indicação capturado da 1ª mensagem (ver inbound processor) pra um
+   * lote de contatos — o ERP liga o cliente novo a quem o indicou.
+   */
+  @Get('indicacoes')
+  @ApiOperation({ summary: 'Referral codes captured from the first message, for a batch of contact ids' })
+  @ApiQuery({ name: 'ids', required: true, description: 'comma-separated contact ids (max 500)' })
+  async indicacoes(@CurrentOrg('id') orgId: string, @Query('ids') ids?: string) {
+    const list = (ids || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 500);
+    if (!list.length) return { indicacoes: [] };
+    const rows = await this.prisma.contact.findMany({
+      where: { organizationId: orgId, id: { in: list }, deletedAt: null },
+      select: { id: true, metadata: true },
+    });
+    const indicacoes = rows
+      .map((r) => {
+        const ind = ((r.metadata ?? {}) as Record<string, any>).indicacao;
+        return ind?.codigo ? { id: r.id, codigo: String(ind.codigo), capturadoEm: ind.capturadoEm ?? null } : null;
+      })
+      .filter(Boolean);
+    return { indicacoes };
+  }
+
+  /**
+   * Quem chegou pelo link de indicação de um código (exatek.com.br/i/<código>) —
+   * o ERP mostra na ficha de quem indicou, inclusive quem ainda não comprou.
+   */
+  @Get('indicados')
+  @ApiOperation({ summary: 'Contacts whose first message carried a given referral code' })
+  @ApiQuery({ name: 'codigo', required: true })
+  async indicados(@CurrentOrg('id') orgId: string, @Query('codigo') codigo?: string) {
+    const c = (codigo || '').trim().toUpperCase();
+    if (!/^[A-Z2-9]{5,8}$/.test(c)) return { indicados: [] };
+    const rows = await this.prisma.contact.findMany({
+      where: { organizationId: orgId, deletedAt: null, metadata: { path: ['indicacao', 'codigo'], equals: c } },
+      select: { id: true, name: true, firstName: true, lastName: true, metadata: true },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const indicados = rows.map((r) => ({
+      id: r.id,
+      nome: [r.firstName, r.lastName].filter(Boolean).join(' ') || r.name || null,
+      capturadoEm: ((r.metadata ?? {}) as Record<string, any>).indicacao?.capturadoEm ?? null,
+    }));
+    return { indicados };
+  }
+
+  /**
    * Leads vindos do Google Ads numa janela: todo contato cuja 1ª mensagem trouxe
    * um gclid (capturado a partir de `since`). É o degrau "lead entrou" do funil
    * offline — o ERP transforma isto no CSV "Lead (Conversas)" pro Google Ads.

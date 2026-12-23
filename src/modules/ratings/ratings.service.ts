@@ -120,6 +120,7 @@ export class RatingsService {
             channelId: true,
             contactId: true,
             channel: { select: { type: true, isActive: true, deletedAt: true } },
+            organization: { select: { settings: true } },
           },
         },
       },
@@ -142,16 +143,18 @@ export class RatingsService {
     });
     if (!binding) return 'skipped';
 
+    // Página da pesquisa: a da empresa (settings.csat.pageUrl, ex.: exatek.com.br) ou a padrão do Conversas.
+    const { pageUrl } = readCsatConfig(conv.organization?.settings);
     const webUrl = (
       this.config.get<string>('WEB_URL') ||
       this.config.get<string>('CORS_ORIGIN') ||
       ''
     ).replace(/\/+$/, '');
-    if (!webUrl) {
+    if (!pageUrl && !webUrl) {
       this.logger.warn('WEB_URL/CORS_ORIGIN não setado — pulando convite CSAT');
       return 'skipped';
     }
-    const link = `${webUrl}/avaliar/${rating.token}`;
+    const link = pageUrl ? pageUrl.split('{token}').join(rating.token) : `${webUrl}/avaliar/${rating.token}`;
     const text =
       `Seu atendimento foi encerrado 🙌\n\n` +
       `Sua opinião vale muito pra gente! De 1 a 5, como você avalia o atendimento que recebeu? ` +

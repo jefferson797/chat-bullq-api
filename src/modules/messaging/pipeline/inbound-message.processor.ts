@@ -500,21 +500,29 @@ export class InboundMessageProcessor extends WorkerHost {
           ? content.caption
           : '';
     const m = /\bref:([A-Za-z0-9_-]{10,})/.exec(text);
-    if (!m) return;
+    // Indicação de cliente: o link de indicação (exatek.com.br/i/CODIGO) abre o
+    // WhatsApp com "(indicação CODIGO)" na mensagem. O ERP liga o indicado a quem
+    // indicou quando ele compra. Mesma leitura/gravação do gclid: feitas separadas,
+    // uma sobrescreveria a outra no metadata.
+    const ind = /\(indica[çc][ãa]o\s+([A-Za-z2-9]{5,8})\)/i.exec(text);
+    if (!m && !ind) return;
     const contact = await this.prisma.contact.findUnique({
       where: { id: contactId },
       select: { metadata: true },
     });
     if (!contact) return;
     const meta = (contact.metadata ?? {}) as Record<string, any>;
-    if (meta.gclid) return; // primeiro clique vence
+    const novo: Record<string, any> = {};
+    if (m && !meta.gclid) novo.gclid = m[1]; // primeiro clique vence
+    if (m && !meta.gclid) novo.gclidCapturedAt = new Date().toISOString();
+    if (ind && !meta.indicacao) novo.indicacao = { codigo: ind[1].toUpperCase(), capturadoEm: new Date().toISOString() };
+    if (!Object.keys(novo).length) return;
     await this.prisma.contact.update({
       where: { id: contactId },
-      data: {
-        metadata: { ...meta, gclid: m[1], gclidCapturedAt: new Date().toISOString() },
-      },
+      data: { metadata: { ...meta, ...novo } },
     });
-    this.logger.log(`Ads ref (gclid) capturado pro contato ${contactId}`);
+    if (novo.gclid) this.logger.log(`Ads ref (gclid) capturado pro contato ${contactId}`);
+    if (novo.indicacao) this.logger.log(`Indicação ${novo.indicacao.codigo} capturada pro contato ${contactId}`);
   }
 
   /**
