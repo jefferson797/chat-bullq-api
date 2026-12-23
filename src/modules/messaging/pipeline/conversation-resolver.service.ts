@@ -10,9 +10,9 @@ export interface ResolvedConversation {
   isNew: boolean;
   wasReopened: boolean;
   /**
-   * A mensagem entrou numa conversa ENCERRADA sem reabrir: é só a resposta ao
-   * convite da pesquisa ("obrigado", "5", 👍). Quem chama não deve disparar
-   * robô, rodízio, timers nem respostas automáticas.
+   * A mensagem entrou numa conversa ENCERRADA sem reabrir: é só um fecho
+   * ("obrigado", "ok", "5", 👍) ou eco de mensagem nossa. Quem chama não deve
+   * disparar robô, rodízio, timers nem respostas automáticas.
    */
   keptClosed?: boolean;
 }
@@ -73,12 +73,12 @@ export class ConversationResolverService {
           const closedAt = lastClosed.closedAt || lastClosed.updatedAt;
           const hoursSinceClosed = (Date.now() - closedAt.getTime()) / (1000 * 60 * 60);
           if (hoursSinceClosed < 24) {
-            // Resposta ao convite da pesquisa ("obrigado", "5", 👍): guarda a mensagem
-            // na conversa encerrada, sem voltar para a caixa de entrada.
+            // Só um fecho ("obrigado", "ok", "5", 👍): guarda a mensagem na conversa
+            // encerrada, sem voltar para a caixa de entrada.
             // Eco de mensagem nossa nunca reabre: só o CLIENTE reabre a conversa.
             if (hint?.isEcho || (await this.isSurveyAck(lastClosed.id, hint))) {
               this.logger.log(
-                `${hint?.isEcho ? 'Eco de mensagem nossa' : 'Resposta à pesquisa'}, conversa segue encerrada: ${lastClosed.id}`,
+                `${hint?.isEcho ? 'Eco de mensagem nossa' : 'Só agradecimento/nota'}, conversa segue encerrada: ${lastClosed.id}`,
               );
               return {
                 conversationId: lastClosed.id,
@@ -218,16 +218,15 @@ export class ConversationResolverService {
     return `${date}-${rand}`;
   }
 
-  /** Mensagem curta de agradecimento/nota logo depois do convite da pesquisa. */
-  private async isSurveyAck(conversationId: string, hint?: InboundHint): Promise<boolean> {
+  /**
+   * Mensagem que é só agradecimento/"ok"/nota/emoji (ou reação) numa conversa que
+   * NÓS encerramos há menos de 24h (é o que chama este método): é fecho de
+   * conversa ("obrigado!" ao "seu pedido saiu" ou ao convite da pesquisa), não
+   * pedido novo. Qualquer outra coisa reabre.
+   */
+  private async isSurveyAck(_conversationId: string, hint?: InboundHint): Promise<boolean> {
     if (!hint) return false;
-    const reacao = hint.type === 'REACTION';
-    if (!reacao && !(hint.type === 'TEXT' && isCsatAck(hint.text))) return false;
-    const r = await this.prisma.conversationRating.findUnique({
-      where: { conversationId },
-      select: { inviteSentAt: true },
-    });
-    return !!r?.inviteSentAt && Date.now() - r.inviteSentAt.getTime() < 48 * 3_600_000;
+    return hint.type === 'REACTION' || (hint.type === 'TEXT' && isCsatAck(hint.text));
   }
 
   /** O dono anterior, se ainda é usuário ativo da empresa; senão null (vai pro rodízio). */

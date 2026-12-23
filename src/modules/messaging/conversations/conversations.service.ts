@@ -5,7 +5,7 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import { Conversation, ConversationStatus } from '@prisma/client';
+import { Conversation, ConversationStatus, MessageDirection } from '@prisma/client';
 import { ConversationsRepository, InboxFilters } from './conversations.repository';
 import { ConversationFsmService } from './conversation-fsm.service';
 import { UpdateConversationDto } from './dto/update-conversation.dto';
@@ -404,8 +404,20 @@ export class ConversationsService {
       select: { id: true, status: true },
     });
     const fechadas: string[] = [];
+    const esperando: string[] = [];
     for (const c of abertas) {
       if (!this.fsm.canTransition(c.status, ConversationStatus.CLOSED)) continue;
+      // Cliente esperando resposta (a última mensagem é DELE): não encerra — senão
+      // um "quero mais 5 metros" de minutos atrás some da caixa de entrada.
+      const ultima = await this.prisma.message.findFirst({
+        where: { conversationId: c.id, direction: { in: [MessageDirection.INBOUND, MessageDirection.OUTBOUND] } },
+        orderBy: { createdAt: 'desc' },
+        select: { direction: true },
+      });
+      if (ultima?.direction === MessageDirection.INBOUND) {
+        esperando.push(c.id);
+        continue;
+      }
       await this.fsm.transition(c.id, ConversationStatus.CLOSED, undefined, {
         source: 'api',
         reason: opts.reason ?? null,
@@ -414,7 +426,7 @@ export class ConversationsService {
       fechadas.push(c.id);
       this.broadcastUpdate((await this.repository.findById(c.id)) as Conversation | null);
     }
-    return { closed: fechadas.length, conversationIds: fechadas };
+    return { closed: fechadas.length, conversationIds: fechadas, waitingReply: esperando.length };
   }
 
   async reopen(
