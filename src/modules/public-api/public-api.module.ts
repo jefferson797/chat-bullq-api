@@ -7,6 +7,8 @@ import { PublicMessagesController } from './controllers/public-messages.controll
 import { PublicMessagesService } from './services/public-messages.service';
 import { PublicInboxController } from './controllers/public-inbox.controller';
 import { PublicInboxService } from './services/public-inbox.service';
+import { PublicConversationsController } from './controllers/public-conversations.controller';
+import { MessagingModule } from '../messaging/messaging.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { AuthModule } from '../auth/auth.module';
 
@@ -14,6 +16,7 @@ import { AuthModule } from '../auth/auth.module';
   imports: [
     AuthModule,
     DashboardModule,
+    MessagingModule,
     BullModule.registerQueue({ name: 'outbound-messages' }),
   ],
   controllers: [
@@ -22,6 +25,7 @@ import { AuthModule } from '../auth/auth.module';
     PublicContactsController,
     PublicMessagesController,
     PublicInboxController,
+    PublicConversationsController,
   ],
   providers: [PublicMessagesService, PublicInboxService],
 })

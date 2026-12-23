@@ -1,4 +1,4 @@
-import { IsInt, Max, Min, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsInt, Max, Min, IsOptional, IsString, MaxLength, IsObject } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class SubmitRatingDto {
@@ -13,4 +13,9 @@ export class SubmitRatingDto {
   @IsString()
   @MaxLength(2000)
   comment?: string;
+
+  @ApiPropertyOptional({ description: 'Respostas às perguntas extras: { [idDaPergunta]: string | string[] }' })
+  @IsOptional()
+  @IsObject()
+  answers?: Record<string, string | string[]>;
 }

@@ -21,7 +21,7 @@ export class RatingsController {
   @Post('public/:token')
   @ApiOperation({ summary: 'Submit CSAT rating using a public token (no auth)' })
   submit(@Param('token') token: string, @Body() dto: SubmitRatingDto) {
-    return this.service.submitByToken(token, dto.score, dto.comment);
+    return this.service.submitByToken(token, dto.score, dto.comment, dto.answers);
   }
 
   @Get()

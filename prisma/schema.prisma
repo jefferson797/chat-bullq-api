@@ -502,6 +502,10 @@ model ConversationRating {
   token          String    @unique
   requestedAt    DateTime  @default(now()) @map("requested_at")
   respondedAt    DateTime? @map("responded_at")
+  /// Quando o convite saiu no WhatsApp (null = ainda não saiu / não saiu). Base do limite por cliente.
+  inviteSentAt   DateTime? @map("invite_sent_at")
+  /// Respostas às perguntas extras da pesquisa: { [idDaPergunta]: string | string[] }.
+  answers        Json?
   createdAt      DateTime  @default(now()) @map("created_at")
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)

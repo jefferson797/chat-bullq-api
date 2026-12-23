@@ -377,6 +377,46 @@ export class ConversationsService {
     return updated;
   }
 
+  /**
+   * Encerra as conversas em aberto de um contato (uso externo: o ERP encerra quando
+   * o pedido sai). A pesquisa de satisfação sai `csatDelayMs` depois, em horário
+   * comercial, e só se o cliente não tiver voltado a conversar até lá.
+   */
+  async closeForContact(
+    organizationId: string,
+    contactId: string,
+    opts: { csatDelayMs?: number; reason?: string } = {},
+  ) {
+    const abertas = await this.prisma.conversation.findMany({
+      where: {
+        organizationId,
+        contactId,
+        isGroup: false,
+        status: {
+          in: [
+            ConversationStatus.PENDING,
+            ConversationStatus.OPEN,
+            ConversationStatus.WAITING,
+            ConversationStatus.BOT,
+          ],
+        },
+      },
+      select: { id: true, status: true },
+    });
+    const fechadas: string[] = [];
+    for (const c of abertas) {
+      if (!this.fsm.canTransition(c.status, ConversationStatus.CLOSED)) continue;
+      await this.fsm.transition(c.id, ConversationStatus.CLOSED, undefined, {
+        source: 'api',
+        reason: opts.reason ?? null,
+        csatDelayMs: opts.csatDelayMs ?? 0,
+      });
+      fechadas.push(c.id);
+      this.broadcastUpdate((await this.repository.findById(c.id)) as Conversation | null);
+    }
+    return { closed: fechadas.length, conversationIds: fechadas };
+  }
+
   async reopen(
     id: string,
     organizationId: string,

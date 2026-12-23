@@ -20,6 +20,8 @@ import { AutoRepliesService } from '../../auto-replies/auto-replies.service';
 import { AutoAssignService } from './auto-assign.service';
 import { buildReplyPreviewText } from '../../../common/utils/reply-preview.util';
 import { isUndecryptableMeta } from '../../../common/utils/undecryptable.util';
+import { csatScoreFromText } from '../../../common/utils/csat.util';
+import { RatingsService } from '../../ratings/ratings.service';
 import {
   RELOAD_UNDECRYPTABLE_JOB,
   ReloadUndecryptableJob,
@@ -113,6 +115,7 @@ export class InboundMessageProcessor extends WorkerHost {
     private readonly autoAssign: AutoAssignService,
     @InjectQueue('chatbot-processor') private readonly chatbotQueue: Queue,
     private readonly undecryptable: UndecryptableRecoveryService,
+    private readonly ratings: RatingsService,
   ) {
     super();
   }
@@ -206,11 +209,16 @@ export class InboundMessageProcessor extends WorkerHost {
         }
       }
 
-      const { conversationId, status } = await this.conversationResolver.resolve(
+      const { conversationId, status, keptClosed } = await this.conversationResolver.resolve(
         organizationId,
         channelId,
         contactId,
         message.isGroup,
+        {
+          type: message.type,
+          text: (message.content as any)?.text ?? null,
+          isEcho: !!message.isEcho,
+        },
       );
 
       const isEcho = !!message.isEcho;
@@ -306,6 +314,23 @@ export class InboundMessageProcessor extends WorkerHost {
         this.logger.log(`Mensagem recuperada msg=${savedMessage.id} conv=${conversationId}`);
         if (webhookEventId) await this.webhookEvents.markProcessed(webhookEventId);
         return { messageId: savedMessage.id, conversationId, contactId, recovered: true };
+      }
+
+      // Resposta ao convite da pesquisa ("obrigado", "5", 👍) ou eco de mensagem
+      // nossa numa conversa encerrada: a mensagem fica guardada nela, e a conversa
+      // NÃO volta para a caixa — sem robô, rodízio, timers nem resposta automática.
+      // Nota solta ("5", "nota 4") vira a avaliação, se a pesquisa ainda está aberta.
+      if (keptClosed) {
+        if (!isEcho) {
+          const nota = csatScoreFromText((message.content as any)?.text);
+          if (nota) {
+            await this.ratings
+              .scoreFromReply(conversationId, nota)
+              .catch((err) => this.logger.warn(`nota pelo WhatsApp falhou conv=${conversationId}: ${err?.message ?? err}`));
+          }
+        }
+        if (webhookEventId) await this.webhookEvents.markProcessed(webhookEventId);
+        return { messageId: savedMessage.id, conversationId, contactId, conversationStatus: status };
       }
 
       // Cliente voltou a escrever numa conversa arquivada: desarquiva. Arquivar

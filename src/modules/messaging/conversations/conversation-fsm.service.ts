@@ -104,7 +104,10 @@ export class ConversationFsmService {
     this.logger.log(`Conversation ${conversationId}: ${from} → ${to}`);
 
     if (to === ConversationStatus.CLOSED) {
-      this.ratings.requestRating(conversationId).catch((err) => {
+      // `csatDelayMs`: quem encerrou pede para a pesquisa sair mais tarde (ex.: ERP
+      // encerra na saída do pedido; o cliente avalia depois de receber).
+      const csatDelayMs = Number(metadata?.csatDelayMs) || 0;
+      this.ratings.requestRating(conversationId, { delayMs: csatDelayMs }).catch((err) => {
         this.logger.warn(`Failed to request rating for ${conversationId}: ${err?.message}`);
       });
       // Conversa encerrada → cancela qualquer timer de SLA pendente (1ª
